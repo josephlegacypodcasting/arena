@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { buildLeadPayload } from "@/lib/lead-payload";
+import { sendLeadEmail } from "@/lib/lead-email";
+import { buildLeadPayload, type LeadWebhookPayload } from "@/lib/lead-payload";
 import { answersSchema, assessmentSchema, leadSchema } from "@/lib/schema";
 
 export const runtime = "nodejs";
@@ -49,11 +50,17 @@ export async function POST(request: Request) {
 
   const payload = buildLeadPayload(parsed.data);
 
+  // Email and CRM run side by side; one failing never stops the other, and
+  // neither failure ever reaches the visitor.
+  const [emailed, delivered] = await Promise.all([sendLeadEmail(payload), sendToWebhook(payload)]);
+
+  if (!emailed && !delivered) console.log("[lead] captured (no email or webhook delivered)", payload);
+  return NextResponse.json({ ok: true, emailed, delivered });
+}
+
+async function sendToWebhook(payload: LeadWebhookPayload): Promise<boolean> {
   const webhook = process.env.ARENA_LEAD_WEBHOOK_URL;
-  if (!webhook) {
-    console.log("[lead] captured (no ARENA_LEAD_WEBHOOK_URL set)", payload);
-    return NextResponse.json({ ok: true, delivered: false });
-  }
+  if (!webhook) return false;
 
   try {
     const response = await fetch(webhook, {
@@ -66,15 +73,13 @@ export async function POST(request: Request) {
 
     if (!response.ok) {
       console.error("[lead] webhook rejected the lead", response.status, await response.text());
-      return NextResponse.json({ ok: true, delivered: false });
+      return false;
     }
 
     console.log(`[lead] delivered ${payload.event} for ${payload.email}`);
-    return NextResponse.json({ ok: true, delivered: true });
+    return true;
   } catch (error) {
-    // The visitor already has what they came for; a CRM failure is ours to fix,
-    // not theirs to see.
     console.error("[lead] webhook call failed", error);
-    return NextResponse.json({ ok: true, delivered: false });
+    return false;
   }
 }

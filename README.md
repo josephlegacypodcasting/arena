@@ -27,9 +27,29 @@ with an empty file the app runs end to end.
 | `NEXT_PUBLIC_ARENA_CTA_URL` | the Calendly URL | Plain link shown only when scripting is unavailable. |
 | `ANTHROPIC_API_KEY` | _empty_ | When set, Claude writes the result (`source: "claude"`). When empty, the roadmap's own rules do (`source: "mock"`), and the result footer says so. |
 | `ARENA_MODEL` | `claude-sonnet-5` | Model used for the written result. |
+| `RESEND_API_KEY` | _empty_ | Resend key used to email each lead. With it empty no email is sent. |
+| `ARENA_LEAD_EMAIL_TO` | _empty_ | Who receives the lead emails, comma-separated. Nothing is emailed until this is set, so set your own address first to test. |
+| `ARENA_LEAD_EMAIL_CC` | _empty_ | Optional copies, comma-separated. |
+| `ARENA_LEAD_EMAIL_FROM` | `MarketBetter Leads <leads@marketbetter.io>` | Sender. The domain must be verified in Resend (marketbetter.io is). |
 | `ARENA_LEAD_WEBHOOK_URL` | _empty_ | POST each captured lead to a GoHighLevel inbound webhook. Without it leads are only logged to the server console. |
 | `ARENA_LEAD_SOURCE` | `AI Readiness Roadmap` | Fallback `lead_source` when the URL carries no `?lead_source=` and no `utm_source`. |
 | `ARENA_SOURCE_CHANNEL` | `Website` | Fallback `source_channel` when the URL carries no `?source_channel=` and no `utm_medium`. |
+
+## Lead emails
+
+`/api/lead` emails each lead straight to the client through Resend, so a lead reaches
+their inbox without depending on any CRM. It sends on the same two events as the CRM
+push below:
+
+- **capture**: "New lead: … started the AI Readiness Roadmap", with name, email and
+  where they came from.
+- **complete**: "Roadmap completed: … is at step N", adding the step, the written result
+  and all nine answers.
+
+The lead's email is the `Reply-To`, so the client answers the lead by replying. The HTML
+is built in `lib/lead-email.ts` with tables and inline styles, which is what Gmail and
+Outlook render reliably. Email and the CRM webhook run side by side: either can be off or
+fail without affecting the other or the visitor.
 
 ## CRM delivery
 

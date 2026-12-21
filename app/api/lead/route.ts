@@ -52,10 +52,13 @@ export async function POST(request: Request) {
 
   // Email and CRM run side by side; one failing never stops the other, and
   // neither failure ever reaches the visitor.
-  const [emailed, delivered] = await Promise.all([sendLeadEmail(payload), sendToWebhook(payload)]);
+  const [emailStatus, delivered] = await Promise.all([sendLeadEmail(payload), sendToWebhook(payload)]);
+  const emailed = emailStatus === "sent";
 
   if (!emailed && !delivered) console.log("[lead] captured (no email or webhook delivered)", payload);
-  return NextResponse.json({ ok: true, emailed, delivered });
+  // emailStatus says why an email did not go out (no secret values), so a
+  // misconfigured deployment can be diagnosed from the response.
+  return NextResponse.json({ ok: true, emailed, emailStatus, delivered });
 }
 
 async function sendToWebhook(payload: LeadWebhookPayload): Promise<boolean> {

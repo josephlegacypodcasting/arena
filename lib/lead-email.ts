@@ -202,16 +202,18 @@ export function recipients(value: string | undefined): string[] {
 }
 
 /**
- * Sends one lead email through Resend's REST API. Returns whether it went out.
- * Never throws: a failed email must not break the visitor's flow.
+ * Sends one lead email through Resend's REST API. Returns "sent", or a short
+ * reason it did not go out (never a secret value). Never throws: a failed
+ * email must not break the visitor's flow.
  */
-export async function sendLeadEmail(payload: LeadWebhookPayload): Promise<boolean> {
+export async function sendLeadEmail(payload: LeadWebhookPayload): Promise<string> {
   const apiKey = process.env.RESEND_API_KEY;
   const to = recipients(process.env.ARENA_LEAD_EMAIL_TO);
 
   // No recipients configured means no email: nothing goes to a client until
   // someone sets ARENA_LEAD_EMAIL_TO on purpose.
-  if (!apiKey || to.length === 0) return false;
+  if (!apiKey) return "missing RESEND_API_KEY";
+  if (to.length === 0) return "missing ARENA_LEAD_EMAIL_TO";
 
   const from =
     process.env.ARENA_LEAD_EMAIL_FROM || "MarketBetter Leads <leads@marketbetter.io>";
@@ -233,13 +235,14 @@ export async function sendLeadEmail(payload: LeadWebhookPayload): Promise<boolea
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) {
-      console.error("[lead] email rejected", response.status, await response.text());
-      return false;
+      const detail = await response.text();
+      console.error("[lead] email rejected", response.status, detail);
+      return `resend ${response.status}`;
     }
     console.log(`[lead] emailed ${str(payload, "event")} for ${email} to ${to.join(", ")}`);
-    return true;
+    return "sent";
   } catch (error) {
     console.error("[lead] email failed", error);
-    return false;
+    return "error";
   }
 }
